@@ -1,9 +1,9 @@
-// Pocket — simple money tracker. Data in Supabase (REST, no SDK). Base currency: Birr.
+// Pocket — simple money tracker. Data in Supabase (REST, no SDK). Main currency: US dollar.
 const SB_URL = 'https://caixinoemxmoeudpqsuc.supabase.co';
 const SB_KEY = 'sb_publishable_hyYuYBDBDK8AAunk4xRPtA_NlxM-wWK';
-const BASE = 'ETB';
-const ALL_CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'SAR', 'CNY', 'KES', 'CAD', 'AUD', 'TRY', 'INR'];
-const SYM = { ETB: 'Br ', USD: '$', EUR: '€', GBP: '£' };
+const BASE = 'USD';
+const ALL_CURRENCIES = ['ETB', 'EUR', 'GBP', 'AED', 'SAR', 'CNY', 'KES', 'CAD', 'AUD', 'TRY', 'INR'];
+const SYM = { ETB: 'Br\u00a0', USD: '$', EUR: '€', GBP: '£' };
 const PIE = ['#1f5c46', '#b8325a', '#3f8f6f', '#e08aa3', '#b7791f', '#7cbf9e', '#e3b86b', '#8a9a92'];
 const LIVE_TTL = 6 * 3600e3;
 
@@ -49,23 +49,29 @@ const byId = (list, id) => list.find(x => x.id === id);
 const cat = id => byId(S.categories, id);
 const isThisMonth = () => S.month === today().slice(0, 7);
 
-// Rates are Birr per 1 unit. Your own rate beats the live one.
+// Rates are stored as dollars per 1 unit. Your own rate beats the live one.
+// They're shown the readable way round: "1 USD = 195 ETB" for small currencies, "1 EUR = 1.03 USD" for big ones.
 const overrides = () => S.settings.rate_overrides || {};
 const liveRate = c => (c === BASE ? 1 : S.live[c] || 0);
 const rate = c => (c === BASE ? 1 : num(overrides()[c]) || liveRate(c) || 1);
-const currencies = () => [BASE, ...new Set(['USD', 'EUR', ...Object.keys(overrides()), ...(S.settings.currencies || [])])];
-const birr = t => num(t.amount) * num(t.rate || 1);
+const currencies = () => [BASE, ...new Set(['ETB', 'EUR', ...Object.keys(overrides()), ...(S.settings.currencies || [])])];
+const inBase = t => num(t.amount) * num(t.rate || 1);
+const flip = c => (liveRate(c) || rate(c)) < 1;
+const shown = (c, r) => (flip(c) && r ? 1 / r : r); // stored <-> displayed (its own inverse)
+const round = n => +(+n).toFixed(4);
+const rateLabel = c => (flip(c) ? `${c} per 1 ${BASE}` : `1 ${c} in ${BASE}`);
+const rateText = (c, r) => (flip(c) ? `1 ${BASE} = ${+(1 / r).toFixed(2)} ${c}` : `1 ${c} = ${+r.toFixed(2)} ${BASE}`);
 
 async function loadLive(force = false) {
-  const cached = () => { try { return JSON.parse(localStorage.getItem('pocket.live')); } catch { return null; } };
+  const cached = () => { try { return JSON.parse(localStorage.getItem('pocket.live.usd')); } catch { return null; } };
   try {
     const c = cached();
     if (c && !force && Date.now() - c.at < LIVE_TTL) { S.live = c.rates; S.liveAt = c.at; return; }
-    const d = await fetch('https://open.er-api.com/v6/latest/ETB').then(r => r.json());
+    const d = await fetch('https://open.er-api.com/v6/latest/USD').then(r => r.json());
     if (d.result !== 'success') throw new Error('rates');
     S.live = Object.fromEntries(Object.entries(d.rates).map(([k, v]) => [k, 1 / v]));
     S.liveAt = Date.now();
-    localStorage.setItem('pocket.live', JSON.stringify({ rates: S.live, at: S.liveAt }));
+    localStorage.setItem('pocket.live.usd', JSON.stringify({ rates: S.live, at: S.liveAt }));
   } catch {
     const c = cached();
     if (c) { S.live = c.rates; S.liveAt = c.at; }
@@ -88,13 +94,13 @@ async function run(fn, ok) {
 const inMonth = (t, ym = S.month) => t.date.startsWith(ym);
 function totals(ym = S.month) {
   let income = 0, expense = 0;
-  for (const t of S.tx) if (inMonth(t, ym)) t.kind === 'income' ? (income += birr(t)) : (expense += birr(t));
+  for (const t of S.tx) if (inMonth(t, ym)) t.kind === 'income' ? (income += inBase(t)) : (expense += inBase(t));
   return { income, expense };
 }
-const allTimeKept = () => S.tx.reduce((s, t) => s + (t.kind === 'income' ? birr(t) : -birr(t)), 0);
+const allTimeKept = () => S.tx.reduce((s, t) => s + (t.kind === 'income' ? inBase(t) : -inBase(t)), 0);
 function spendByCat(ym = S.month) {
   const m = new Map();
-  for (const t of S.tx) if (t.kind === 'expense' && inMonth(t, ym)) m.set(t.category_id, (m.get(t.category_id) || 0) + birr(t));
+  for (const t of S.tx) if (t.kind === 'expense' && inMonth(t, ym)) m.set(t.category_id, (m.get(t.category_id) || 0) + inBase(t));
   return m;
 }
 const billTx = (b, ym = S.month) => S.tx.find(t => t.bill_id === b.id && inMonth(t, ym));
@@ -110,7 +116,7 @@ function txRow(t) {
   const c = cat(t.category_id), cur = t.currency || BASE, inc = t.kind === 'income';
   return `<button type="button" class="row" data-act="edit-tx" data-id="${t.id}">${emoji(c)}
     <span class="main"><b>${esc(t.note || c?.name || (inc ? 'Money in' : 'Spent'))}</b><small>${esc(c?.name || 'No category')}, ${dayName(t.date)}</small></span>
-    <span class="amt ${inc ? 'in' : 'out'}">${inc ? '+' : '−'}${money(num(t.amount), cur)}${cur !== BASE ? `<small>${money(birr(t))} at ${num(t.rate)}</small>` : ''}</span></button>`;
+    <span class="amt ${inc ? 'in' : 'out'}">${inc ? '+' : '−'}${money(num(t.amount), cur)}${cur !== BASE ? `<small>${money(inBase(t))}, ${rateText(cur, num(t.rate))}</small>` : ''}</span></button>`;
 }
 function pie(items, total) {
   const r = 52, C = 2 * Math.PI * r;
@@ -152,7 +158,8 @@ V.home = () => {
 
   return `<section class="hero">
       <p>${left >= 0 ? 'Left this month' : 'Overspent this month'}</p>
-      <div class="big"><small>Br</small>${fmt(left)}</div>
+      <div class="big"><small>$</small>${fmt(left)}</div>
+      <p class="alt">About ${money(Math.abs(left) / rate('ETB'), 'ETB')}</p>
       <div class="track" aria-hidden="true"><i style="width:${Math.min(spentPct, 100)}%"></i>${income ? `<b style="left:${100 - pct}%" title="Spend up to here to keep ${pct}%"></b>` : ''}</div>
       <div class="legend"><span>Earned ${money(income)}</span><span>Spent ${money(expense)}</span></div>
       <p class="note">${note}<br>All time you've kept ${money(allTimeKept())}.</p>
@@ -173,7 +180,7 @@ V.history = () => {
   const list = S.tx.filter(t => (q ? true : inMonth(t)) && (!S.kind || t.kind === S.kind)
     && (!q || `${t.note} ${cat(t.category_id)?.name || ''} ${t.amount}`.toLowerCase().includes(q)));
   let inc = 0, exp = 0;
-  for (const t of list) t.kind === 'income' ? (inc += birr(t)) : (exp += birr(t));
+  for (const t of list) t.kind === 'income' ? (inc += inBase(t)) : (exp += inBase(t));
   const days = {};
   for (const t of list) (days[t.date] ||= []).push(t);
   const chip = (k, l) => `<button type="button" class="chip ${S.kind === k ? 'on' : ''}" data-act="kind" data-k="${k}">${l}</button>`;
@@ -233,9 +240,9 @@ V.settings = () => {
   const ov = overrides(), dark = document.documentElement.dataset.theme === 'dark';
   const unused = ALL_CURRENCIES.filter(c => !currencies().includes(c));
   return `<h2>Exchange rates <button type="button" data-act="refresh-rates">Refresh</button></h2>
-    <div class="group">${currencies().filter(c => c !== BASE).map(c => `<div class="row"><span class="main"><b>1 ${c} in Birr</b>
-        <small>${liveRate(c) ? `Official rate ${liveRate(c).toFixed(2)}` : 'No official rate'}${ov[c] ? ', using yours' : ''}</small></span>
-        <input style="max-width:120px" type="number" min="0" step="any" inputmode="decimal" placeholder="${liveRate(c) ? liveRate(c).toFixed(2) : 'Rate'}" value="${ov[c] ?? ''}" data-rate="${c}" aria-label="Your ${c} rate"></div>`).join('')}
+    <div class="group">${currencies().filter(c => c !== BASE).map(c => `<div class="row"><span class="main"><b>${rateLabel(c)}</b>
+        <small>${liveRate(c) ? `Official: ${rateText(c, liveRate(c))}` : 'No official rate'}${ov[c] ? ', using yours' : ''}</small></span>
+        <input style="max-width:120px" type="number" min="0" step="any" inputmode="decimal" placeholder="${liveRate(c) ? round(shown(c, liveRate(c))) : 'Rate'}" value="${ov[c] ? round(shown(c, ov[c])) : ''}" data-rate="${c}" aria-label="Your ${c} rate"></div>`).join('')}
       ${unused.length ? `<div class="row"><select id="new-cur" aria-label="Currency">${unused.map(c => `<option>${c}</option>`).join('')}</select><button type="button" class="btn small" data-act="add-cur">Add currency</button></div>` : ''}</div>
     <p class="quiet" style="font-size:14px">Type your own rate to use it instead of the official one. Leave it empty to use the official rate. Saved entries keep the rate they were added with.</p>
 
@@ -272,14 +279,14 @@ function txForm(t = {}) {
   openForm(`<h3>${t.id ? 'Edit entry' : 'Add money in or out'}</h3>
     ${seg('kind', [['expense', 'Spent'], ['income', 'Earned']], t.kind || 'expense')}
     <div class="amount"><input name="amount" type="number" step="any" min="0" required inputmode="decimal" placeholder="0" value="${t.amount ?? ''}" aria-label="Amount">${curSelect(t.currency || (currencies().includes(lastCur) ? lastCur : BASE))}</div>
-    <label data-rate>Rate in Birr<input name="rate" type="number" step="any" min="0" inputmode="decimal" value="${t.rate && t.currency !== BASE ? t.rate : ''}"></label>
+    <label data-rate><span id="rate-lbl"></span><input name="rate" type="number" step="any" min="0" inputmode="decimal" value="${t.rate && t.currency !== BASE ? round(shown(t.currency, t.rate)) : ''}"></label>
     <p class="hint" data-rate id="rate-hint"></p>
     <div class="chips" id="cats" role="radiogroup" aria-label="Category"></div>
     <div class="pair"><label>Date<input name="date" type="date" required value="${t.date || (isThisMonth() ? today() : S.month + '-01')}"></label>
       <label>Note<input name="note" maxlength="120" value="${esc(t.note || '')}" placeholder="Optional"></label></div>`,
     async fd => {
       const cur = fd.currency;
-      const row = { kind: fd.kind, amount: num(fd.amount), currency: cur, rate: cur === BASE ? 1 : num(fd.rate) || rate(cur), date: fd.date, note: fd.note.trim(), category_id: fd.category_id || null };
+      const row = { kind: fd.kind, amount: num(fd.amount), currency: cur, rate: cur === BASE ? 1 : num(fd.rate) ? shown(cur, num(fd.rate)) : rate(cur), date: fd.date, note: fd.note.trim(), category_id: fd.category_id || null };
       const saved = t.id ? await db.update('transactions', t.id, row) : await db.insert('transactions', row);
       localStorage.setItem('pocket.cur', cur);
       S.tx = [saved, ...S.tx.filter(x => x.id !== saved.id)].sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
@@ -295,8 +302,9 @@ function txForm(t = {}) {
     }
     form.querySelectorAll('[data-rate]').forEach(el => (el.hidden = cur === BASE));
     if (cur !== BASE) {
-      form.rate.placeholder = rate(cur);
-      const r = num(form.rate.value) || rate(cur);
+      $('#rate-lbl').textContent = rateLabel(cur);
+      form.rate.placeholder = round(shown(cur, rate(cur)));
+      const r = num(form.rate.value) ? shown(cur, num(form.rate.value)) : rate(cur);
       $('#rate-hint').textContent = `${form.rate.value ? 'Using this rate' : overrides()[cur] ? 'Using your rate' : 'Using the official rate'}${form.amount.value ? `, that's ${money(num(form.amount.value) * r)}` : ''}.`;
     }
   };
@@ -323,14 +331,14 @@ const billForm = (b = {}) => simpleForm(b.id ? 'Edit bill' : 'Add a monthly bill
 
 const goalForm = (g = {}) => simpleForm(g.id ? 'Edit goal' : 'New savings goal', `
   <label>What are you saving for?<input name="name" required maxlength="60" value="${esc(g.name || '')}" placeholder="New camera"></label>
-  <div class="pair"><label>Target (Br)<input name="target" type="number" step="any" min="0" required value="${g.target ?? ''}"></label>
-    <label>Saved so far (Br)<input name="saved" type="number" step="any" min="0" value="${g.saved ?? 0}"></label></div>
+  <div class="pair"><label>Target ($)<input name="target" type="number" step="any" min="0" required value="${g.target ?? ''}"></label>
+    <label>Saved so far ($)<input name="saved" type="number" step="any" min="0" value="${g.saved ?? 0}"></label></div>
   <label>Reach it by (optional)<input name="deadline" type="date" value="${g.deadline || ''}"></label>`, g, 'goals', 'goals');
 
 const debtForm = (d = {}) => simpleForm(d.id ? 'Edit' : 'Money owed', `
   ${seg('direction', [['owed_to_me', 'They owe me'], ['i_owe', 'I owe them']], d.direction || 'owed_to_me')}
   <label>Person<input name="person" required maxlength="60" value="${esc(d.person || '')}"></label>
-  <div class="pair"><label>Amount (Br)<input name="amount" type="number" step="any" min="0" required value="${d.amount ?? ''}"></label>
+  <div class="pair"><label>Amount ($)<input name="amount" type="number" step="any" min="0" required value="${d.amount ?? ''}"></label>
     <label>Paid back so far<input name="paid" type="number" step="any" min="0" value="${d.paid ?? 0}"></label></div>
   <div class="pair"><label>Due (optional)<input name="due" type="date" value="${d.due || ''}"></label>
     <label>Note<input name="note" maxlength="80" value="${esc(d.note || '')}" placeholder="Optional"></label></div>`, d, 'debts', 'debts');
@@ -338,18 +346,18 @@ const debtForm = (d = {}) => simpleForm(d.id ? 'Edit' : 'Money owed', `
 const catForm = (c = {}) => simpleForm(c.id ? 'Edit category' : 'New category', `
   ${seg('kind', [['expense', 'Spending'], ['income', 'Money in']], c.kind || 'expense')}
   <div class="amount" style="grid-template-columns:72px 1fr"><input name="icon" maxlength="4" value="${esc(c.icon || '•')}" aria-label="Emoji" style="text-align:center;font-size:22px"><input name="name" required maxlength="30" value="${esc(c.name || '')}" placeholder="Name" aria-label="Name"></div>
-  <label>Monthly limit in Birr (spending only, optional)<input name="budget" type="number" step="any" min="0" value="${c.budget ?? ''}"></label>`, c, 'categories', 'categories');
+  <label>Monthly limit in dollars (spending only, optional)<input name="budget" type="number" step="any" min="0" value="${c.budget ?? ''}"></label>`, c, 'categories', 'categories');
 
 function budgetForm(c) {
   if (!c) return;
   const avg = [1, 2, 3].reduce((s, i) => s + (spendByCat(addMonth(S.month, -i)).get(c.id) || 0), 0) / 3;
   openForm(`<h3>${esc(c.icon)} ${esc(c.name)}</h3>
-    <label>Monthly limit in Birr<input name="budget" type="number" step="any" min="0" value="${c.budget ?? ''}" placeholder="No limit"></label>
+    <label>Monthly limit in dollars<input name="budget" type="number" step="any" min="0" value="${c.budget ?? ''}" placeholder="No limit"></label>
     <p class="hint">${avg ? `You spent about ${money(avg)} a month here over the last 3 months. ` : ''}Leave it empty for no limit.</p>`,
     async fd => { const saved = await db.update('categories', c.id, { budget: fd.budget === '' ? null : num(fd.budget) }); S.categories = S.categories.map(x => (x.id === c.id ? saved : x)); });
 }
 function amountForm(title, max, cb, label) {
-  openForm(`<h3>${esc(title)}</h3><label>Amount (Br)<input name="v" type="number" step="any" min="0" required ${max ? `max="${max}"` : ''} inputmode="decimal"></label>`, fd => cb(num(fd.v)), null, label);
+  openForm(`<h3>${esc(title)}</h3><label>Amount ($)<input name="v" type="number" step="any" min="0" required ${max ? `max="${max}"` : ''} inputmode="decimal"></label>`, fd => cb(num(fd.v)), null, label);
 }
 
 /* ---------- actions ---------- */
@@ -402,8 +410,8 @@ async function autoBills() {
 }
 function exportCsv() {
   const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const rows = [['date', 'type', 'amount', 'currency', 'rate', 'amount_birr', 'category', 'note'],
-    ...S.tx.map(t => [t.date, t.kind === 'income' ? 'earned' : 'spent', t.amount, t.currency, t.rate, birr(t).toFixed(2), cat(t.category_id)?.name, t.note])];
+  const rows = [['date', 'type', 'amount', 'currency', 'rate', 'amount_usd', 'category', 'note'],
+    ...S.tx.map(t => [t.date, t.kind === 'income' ? 'earned' : 'spent', t.amount, t.currency, t.rate, inBase(t).toFixed(2), cat(t.category_id)?.name, t.note])];
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' }));
   a.download = `pocket-${today()}.csv`; a.click(); URL.revokeObjectURL(a.href);
@@ -419,7 +427,7 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (el.matches('#view [data-rate]')) {
     const ov = { ...overrides() }, c = el.dataset.rate;
-    if (num(el.value)) ov[c] = num(el.value); else delete ov[c];
+    if (num(el.value)) ov[c] = shown(c, num(el.value)); else delete ov[c];
     run(async () => { await db.setting('rate_overrides', ov); S.settings.rate_overrides = ov; }, ov[c] ? `${c} rate saved` : `Using the official ${c} rate`);
   } else if (el.dataset.setting) run(async () => { await db.setting(el.dataset.setting, num(el.value)); S.settings[el.dataset.setting] = num(el.value); }, 'Saved');
   else if (el.matches('[data-theme-toggle]')) {
