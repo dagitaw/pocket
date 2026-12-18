@@ -3,7 +3,7 @@
 // Birr rate (ETB per 1 USD) used to convert everything into the main currency.
 const SB_URL = 'https://caixinoemxmoeudpqsuc.supabase.co';
 const SB_KEY = 'sb_publishable_hyYuYBDBDK8AAunk4xRPtA_NlxM-wWK';
-const PIE = ['#3a78ff', '#7db8ff', '#2448b8', '#a5b4fc', '#38bdf8', '#6366f1', '#c7d2fe', '#64748b'];
+const PIE = ['#3a78ff', '#8cc2ff', '#2245b0', '#a5b4fc', '#38bdf8', '#6366f1', '#c7d2fe', '#64748b'];
 const DEFAULT_CATS = [['Food', '🍲'], ['Groceries', '🛒'], ['Transport', '🚗'], ['Shopping', '🛍️'], ['Fun', '🎮'], ['Health', '💊'], ['Other', '•']].map(([name, icon]) => ({ name, icon }));
 
 /* ---------- data ---------- */
@@ -77,7 +77,7 @@ async function readAuthRedirect() {
 
 /* ---------- state & helpers ---------- */
 const today = () => new Date().toLocaleDateString('en-CA');
-const S = { profile: {}, cats: [], recurring: [], done: new Set(), entries: [], month: today().slice(0, 7), view: 'home' };
+const S = { profile: {}, cats: [], recurring: [], done: new Set(), entries: [], month: today().slice(0, 7), view: 'home', tab: 'spend' };
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const num = v => (Number.isFinite(+v) ? +v : 0);
@@ -126,24 +126,24 @@ const bar = (pct, cls = '') => `<div class="bar ${cls}"><i style="width:${Math.m
 const empty = msg => `<div class="empty">${msg}</div>`;
 const alt = (amount, cur) => (cur !== main() ? `<small>${money(conv(amount, cur))}</small>` : '');
 
-function itemRow(r) {
-  const done = isDone(r), late = r.kind === 'bill' && !done && isThisMonth() && dueDate(r) < today();
-  const status = done ? (r.kind === 'bill' ? 'Paid' : 'Received') : late ? '<span class="out">Overdue</span>' : r.kind === 'bill' ? `Due ${dayName(dueDate(r))}` : `Expected ${dayName(dueDate(r))}`;
-  return `<div class="row ${done ? 'done' : ''}">
-    <input type="checkbox" class="check" ${done ? 'checked' : ''} data-act="tick" data-id="${r.id}" aria-label="Mark ${esc(r.name)} as ${r.kind === 'bill' ? 'paid' : 'received'}">
-    <span class="main tap" data-act="edit-item" data-id="${r.id}"><b>${esc(r.name)}</b><small>${status}</small></span>
-    <span class="amt ${r.kind === 'income' ? 'in' : ''}">${money(num(r.amount), r.currency)}${alt(r.amount, r.currency)}</span></div>`;
+function tile(r) {
+  const done = isDone(r), bill = r.kind === 'bill', late = bill && !done && isThisMonth() && dueDate(r) < today();
+  const status = done ? (bill ? 'Paid' : 'Received') : late ? '<span class="out">Overdue</span>' : `${bill ? 'Due' : 'Expected'} ${dayName(dueDate(r))}`;
+  return `<div class="tile ${done ? 'done' : ''}">
+    <button type="button" class="day" data-act="tick" data-id="${r.id}" aria-pressed="${done}" aria-label="Mark ${esc(r.name)} as ${bill ? 'paid' : 'received'}">${done ? '✓' : +dueDate(r).slice(8)}</button>
+    <span class="nm" data-act="edit-item" data-id="${r.id}"><b>${esc(r.name)}</b><small>${status}</small></span>
+    <span class="amt ${bill ? '' : 'in'}">${money(num(r.amount), r.currency)}${alt(r.amount, r.currency)}</span></div>`;
 }
-function entryRow(e) {
+function line(e) {
   const c = byId(S.cats, e.category_id), inc = e.kind === 'income';
-  return `<button type="button" class="row" data-act="edit-entry" data-id="${e.id}"><span class="emoji">${esc(inc ? '+' : c?.icon || '•')}</span>
-    <span class="main"><b>${esc(e.note || c?.name || (inc ? 'Extra income' : 'Spending'))}</b><small>${inc ? 'One-time income' : esc(c?.name || 'No category')}, ${dayName(e.date)}</small></span>
-    <span class="amt ${inc ? 'in' : 'out'}">${inc ? '+' : '−'}${money(num(e.amount), e.currency)}${alt(e.amount, e.currency)}</span></button>`;
+  return `<button type="button" class="line" data-act="edit-entry" data-id="${e.id}"><span class="emoji">${esc(inc ? '+' : c?.icon || '•')}</span>
+    <span class="nm"><b>${esc(e.note || c?.name || (inc ? 'Extra income' : 'Spending'))}</b><small>${inc ? 'One-time' : esc(c?.name || 'No category')}, ${dayName(e.date)}</small></span>
+    <span class="amt ${inc ? 'in' : ''}">${inc ? '+' : ''}${money(num(e.amount), e.currency)}${alt(e.amount, e.currency)}</span></button>`;
 }
 function pie(parts, total) {
   const r = 52, C = 2 * Math.PI * r;
   let off = 0;
-  return `<svg viewBox="0 0 148 148" role="img" aria-label="Spending by category">${parts.map((p, i) => {
+  return `<svg viewBox="0 0 148 148" role="img" aria-label="Spending by category"><circle r="${r}" cx="74" cy="74" fill="none" stroke="var(--sunk)" stroke-width="20"/>${parts.map((p, i) => {
     const len = (p.value / total) * C;
     const s = `<circle r="${r}" cx="74" cy="74" fill="none" stroke="${PIE[i % PIE.length]}" stroke-width="20" stroke-dasharray="${Math.max(len - (parts.length > 1 ? 2 : 0), 0.01)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 74 74)"><title>${esc(p.name)}: ${money(p.value)}</title></circle>`;
     off += len; return s;
@@ -154,41 +154,65 @@ function pie(parts, total) {
 const V = {};
 
 V.home = () => {
-  const t = totals(), budget = num(S.profile.budget), out = t.billsTotal + t.spent;
+  const t = totals(), budget = num(S.profile.budget), m = monthName(S.month, { month: 'long' });
   const byCat = {};
   for (const e of t.spends) byCat[e.category_id || ''] = (byCat[e.category_id || ''] || 0) + conv(e.amount, e.currency);
   const parts = Object.entries(byCat).map(([id, value]) => ({ name: byId(S.cats, id)?.name || 'No category', icon: byId(S.cats, id)?.icon || '•', value })).sort((a, b) => b.value - a.value);
   const billsLeft = sum(t.bills.filter(r => !isDone(r)), r => conv(r.amount, r.currency));
+  const got = sum(t.incomes.filter(isDone), r => conv(r.amount, r.currency)) + sum(t.extra, e => conv(e.amount, e.currency));
+  // Split bar: income divided into bills / spent / left (red when spending goes past income).
+  const whole = Math.max(t.income, t.billsTotal + t.spent) || 1, w = v => `${(Math.max(v, 0) / whole * 100).toFixed(2)}%`;
+  const over = t.billsTotal + t.spent - t.income;
+  const col = (key, title, sub, act, body) => `<section class="col ${S.tab === key ? 'on' : ''}">
+    <header><div><h2>${title}</h2><small>${sub}</small></div><button type="button" class="add" data-act="${act}" aria-label="Add ${title.toLowerCase()}">+</button></header>${body}</section>`;
   const budgetLine = budget
-    ? t.spent > budget ? `<span class="out">${money(t.spent - budget)} over your ${money(budget)} budget</span>` : `${money(budget - t.spent)} left of your ${money(budget)} budget`
-    : '<a href="#settings">Set a monthly spending budget</a>';
+    ? t.spent > budget ? `<span class="out">${money(t.spent - budget)} over your ${money(budget)} budget</span>` : `${money(budget - t.spent)} left of ${money(budget)}`
+    : '<a href="#settings">Set a monthly budget</a>';
 
-  return `<section class="hero">
-      <p>${t.left >= 0 ? 'Left this month' : 'Over this month'}</p>
-      <div class="big"><small>${SYM[main()].trim()}</small>${fmt(t.left)}</div>
-      <p class="alt">About ${money(conv(Math.abs(t.left), main(), other()), other())}</p>
-      <div class="track" aria-hidden="true"><i style="width:${t.income ? Math.min(out / t.income * 100, 100) : out ? 100 : 0}%"></i></div>
-      <div class="legend"><span>Income ${money(t.income)}</span><span>Bills ${money(t.billsTotal)}</span><span>Spent ${money(t.spent)}</span></div>
+  return `<section class="summary">
+      <div>
+        <p class="label">${t.left >= 0 ? `Left in ${m}` : `Over in ${m}`}</p>
+        <div class="huge ${t.left < 0 ? 'neg' : ''}"><small>${SYM[main()].trim()}</small>${fmt(t.left)}</div>
+        <p class="alt">About ${money(conv(Math.abs(t.left), main(), other()), other())}</p>
+      </div>
+      <div>
+        <div class="income-line"><span class="quiet">Income</span><b class="num">${money(t.income)}</b></div>
+        <div class="flow" role="img" aria-label="Income split into bills, spending and what's left">
+          <i class="f-bills" style="width:${w(t.billsTotal)}"></i><i class="f-spent" style="width:${w(t.spent)}"></i>${over > 0 ? `<i class="f-over" style="width:${w(over)}"></i>` : `<i class="f-left" style="width:${w(t.left)}"></i>`}
+        </div>
+        <div class="keys">
+          <div style="--k:var(--deep)"><small>Bills</small><b>${money(t.billsTotal)}</b></div>
+          <div style="--k:var(--blue)"><small>Spent</small><b>${money(t.spent)}</b></div>
+          <div style="--k:${t.left < 0 ? 'var(--red)' : 'var(--sky)'}"><small>${t.left < 0 ? 'Over' : 'Left'}</small><b>${money(Math.abs(t.left))}</b></div>
+        </div>
+      </div>
     </section>
 
-    <h2>Income <button type="button" data-act="add-income">Add income</button></h2>
-    <div class="group">${t.incomes.map(itemRow).join('') + t.extra.map(entryRow).join('') || empty('Add what you earn every month, like your salary or YouTube payments.')}</div>
+    <nav class="mtabs" aria-label="Sections">${[['income', 'Income'], ['bills', 'Bills'], ['spend', 'Spending']].map(([k, l]) => `<button type="button" class="${S.tab === k ? 'on' : ''}" data-act="tab" data-k="${k}">${l}</button>`).join('')}</nav>
 
-    <h2>Bills <button type="button" data-act="add-bill">Add bill</button></h2>
-    ${t.bills.length ? `<p class="quiet sub">${t.bills.filter(isDone).length} of ${t.bills.length} paid${billsLeft ? `, ${money(billsLeft)} still to pay` : ''}</p>` : ''}
-    <div class="group">${t.bills.map(itemRow).join('') || empty('Add the things you pay every month, like rent, phone or subscriptions.')}</div>
+    <div class="board">
+      ${col('income', 'Income', t.incomes.length || t.extra.length ? `${money(got)} received so far` : 'What you earn', 'add-income',
+        t.incomes.length || t.extra.length
+          ? `<div class="stack">${t.incomes.map(tile).join('')}</div>${t.extra.length ? `<p class="sublabel">One-time</p>${t.extra.map(line).join('')}` : ''}`
+          : empty('Add what you earn every month, like your salary or YouTube payments.'))}
+      ${col('bills', 'Bills', t.bills.length ? `${t.bills.filter(isDone).length} of ${t.bills.length} paid${billsLeft ? `, ${money(billsLeft)} to go` : ''}` : 'Paid every month', 'add-bill',
+        t.bills.length ? `<div class="stack">${t.bills.map(tile).join('')}</div>` : empty('Add the things you pay every month, like rent, phone or subscriptions.'))}
+      ${col('spend', 'Spending', t.spends.length ? `${t.spends.length} purchase${t.spends.length > 1 ? 's' : ''}` : 'Everyday purchases', 'add-spend', `
+        <div class="ring">${pie(parts, t.spent || 1)}<div><b class="num">${money(t.spent)}</b><small>${budgetLine}</small>${budget ? bar(t.spent / budget * 100, t.spent > budget ? 'over' : t.spent > budget * .85 ? 'warn' : '') : ''}</div></div>
+        ${parts.length ? `<ul class="cats">${parts.map((p, i) => `<li><span>${esc(p.icon)} ${esc(p.name)}</span><b class="num">${money(p.value)}</b><div class="bar"><i style="width:${(p.value / t.spent * 100).toFixed(1)}%;background:${PIE[i % PIE.length]}"></i></div></li>`).join('')}</ul>` : ''}
+        ${t.spends.map(line).join('') || empty('Nothing spent yet. Use the bar at the bottom to add something.')}`)}
+    </div>
 
-    <h2>Spending <button type="button" data-act="add-spend">Add spending</button></h2>
-    <div class="group">
-      <div class="spend">${t.spent ? pie(parts, t.spent) : '<span></span>'}<div class="total">Spent in ${monthName(S.month, { month: 'long' })}<b class="num">${money(t.spent)}</b>
-        <small>${budgetLine}</small>${budget ? bar(t.spent / budget * 100, t.spent > budget ? 'over' : t.spent > budget * .85 ? 'warn' : '') : ''}</div></div>
-      ${parts.length ? `<ul class="cats">${parts.map((p, i) => `<li><span class="dot" style="background:${PIE[i % PIE.length]}"></span>${esc(p.icon)} ${esc(p.name)}<b class="num">${money(p.value)}</b></li>`).join('')}</ul>` : ''}
-      ${t.spends.map(entryRow).join('') || empty('Nothing spent this month yet. Tap + to add spending.')}
-    </div>`;
+    <form class="quick" id="quick" autocomplete="off">
+      <input name="amount" type="number" step="any" min="0" required inputmode="decimal" placeholder="Amount" aria-label="Amount spent">
+      <select name="currency" aria-label="Currency">${[main(), other()].map(c => `<option>${c}</option>`).join('')}</select>
+      <select name="category_id" aria-label="Category">${S.cats.map(c => `<option value="${c.id}" ${c.id === S.lastCat ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}<option value="">No category</option></select>
+      <button class="btn solid">Add</button>
+    </form>`;
 };
 
 V.settings = () => {
-  return `<h2>Money</h2>
+  return `<h2 class="sec">Money</h2>
     <div class="group">
       <div class="row"><span class="main"><b>Main currency</b><small>Totals are shown in this</small></span>
         <select style="max-width:110px" data-setting="main_currency" aria-label="Main currency">${['USD', 'ETB'].map(c => `<option ${c === main() ? 'selected' : ''}>${c}</option>`).join('')}</select></div>
@@ -198,15 +222,15 @@ V.settings = () => {
         <input style="max-width:110px" type="number" min="0" step="any" inputmode="decimal" value="${num(S.profile.budget) || ''}" placeholder="None" data-setting="budget" aria-label="Monthly spending budget"></div>
     </div>
 
-    <h2>Spending categories <button type="button" data-act="edit-cat">Add category</button></h2>
+    <h2 class="sec">Spending categories <button type="button" data-act="edit-cat">Add category</button></h2>
     <div class="group">${S.cats.map(c => `<button type="button" class="row" data-act="edit-cat" data-id="${c.id}"><span class="emoji">${esc(c.icon)}</span><span class="main"><b>${esc(c.name)}</b></span></button>`).join('') || empty('No categories yet.')}</div>
 
-    <h2>Account</h2>
+    <h2 class="sec">Account</h2>
     <div class="group">
       <div class="row"><span class="main"><b>${esc(session.user.email)}</b><small>Signed in</small></span><button type="button" class="btn small" data-act="sign-out">Sign out</button></div>
       <div class="row"><span class="main"><b>Password</b></span><button type="button" class="btn small" data-act="change-pw">Change</button></div>
     </div>
-    <p class="center" style="padding:24px 0"><a class="btn" href="#home">Done</a></p>`;
+    <p class="center" style="padding:28px 0"><a class="btn solid" href="#home">Done</a></p>`;
 };
 
 /* ---------- forms ---------- */
@@ -279,6 +303,7 @@ const actions = {
   close: () => dlg.close(),
   del: async () => { if (onDelete && confirm('Delete this? This can’t be undone.') && await run(onDelete, 'Deleted')) dlg.close(); },
   'add-spend': () => entryForm('spend'),
+  tab: el => { S.tab = el.dataset.k; render(); },
   'add-income': incomeChoice,
   'income-monthly': () => { dlg.close(); itemForm('income'); },
   'income-once': () => { dlg.close(); entryForm('income'); },
@@ -304,6 +329,15 @@ document.addEventListener('click', e => {
   if (!el || !actions[el.dataset.act]) return;
   if (el.type === 'checkbox') e.preventDefault();
   actions[el.dataset.act](el);
+});
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'quick') return;
+  e.preventDefault();
+  const fd = Object.fromEntries(new FormData(e.target)), c = byId(S.cats, fd.category_id);
+  S.lastCat = fd.category_id;
+  const row = { kind: 'spend', amount: num(fd.amount), currency: fd.currency, category_id: fd.category_id || null, date: isThisMonth() ? today() : S.month + '-01', note: '' };
+  await run(async () => { S.entries = [await db.insert('entries', row), ...S.entries]; S.tab = 'spend'; }, `Added ${money(row.amount, row.currency)}${c ? ` for ${c.name}` : ''}`);
+  $('#quick input[name=amount]')?.focus();
 });
 document.addEventListener('change', e => {
   const el = e.target;

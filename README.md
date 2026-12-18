@@ -4,7 +4,7 @@ A simple monthly money tracker: what you earn, the bills you pay every month, an
 
 ## What it does
 - **Accounts**: sign up / sign in with email and password, forgot password, sign out. Each account only sees its own data.
-- **Home (one page per month)**: what's left this month (income − bills − spending) with the amount in the other currency; monthly income you tick when it arrives plus one-time income; monthly bills you tick when paid; spending with a monthly budget and a category pie chart.
+- **Home (one page per month)**: what's left this month (income − bills − spending) with a split bar and the amount in the other currency; a board with Income (monthly items you tick when they arrive, plus one-time income), Bills (tick the date when paid) and Spending (budget, category ring and bars); a quick-add bar for spending.
 - **Settings** (gear): main currency (USD or Birr, set from your location when the account is made), Birr rate, monthly spending budget, spending categories, account.
 
 ## Run locally

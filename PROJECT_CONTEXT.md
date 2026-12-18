@@ -18,11 +18,11 @@
 - Switching main currency converts the budget; nothing else needs converting.
 - New account: main currency from ipapi.co (country ET → ETB, else USD), birr_rate from open.er-api.com, default categories.
 - Auth: `auth()` / `token()` (refresh shared via one promise), session in localStorage `pocket.session`; email links return tokens in the URL hash (`readAuthRedirect`, `type=recovery` → new-password screen).
-- UI: `V.home`, `V.settings` (#settings); clicks via `data-act` → `actions`; forms in one `<dialog>` via `openForm`.
+- UI: `V.home` (summary, board via `col()`, `tile()` for monthly items, `line()` for one-time entries, `#quick` form), `V.settings` (#settings); clicks via `data-act` → `actions`; forms in one `<dialog>` via `openForm`.
 
-**Design**: dark only, black + blue. Tokens in `styles.css :root` (paper #06080c, surface #0d121a, blue #3a78ff, hero #132f7a, sky #7db8ff for money in, berry #ff6b80 for money out/over budget).
+**Design** (v4, 2026-12-18): dark, black + blue, font Archivo (wide light numbers via font-stretch 125%). Home = big "left this month" number on the black + a split bar (income → bills / spent / left) with three keys; then a 3-column board Income | Bills | Spending (on ≤900px one column at a time via tabs, default Spending). Monthly items are date tiles: the day badge is the tick button (turns blue with ✓). Quick-add bar fixed at the bottom for spending (amount, currency, category). Tokens in `styles.css :root` (bg #05070b, blue #3a78ff, deep #2245b0 bills, sky #8cc2ff left/money in, red #ff6b80 over).
 
 **Testing**: Playwright script (outside repo) with two temporary confirmed test accounts (created in SQL, example.com, deleted after): sign-in errors, mocked sign-up, location → currency, income/bills ticking, delete stays deleted after reload, spending/pie/budget, Birr conversion, main-currency switch, month carry-over, account isolation, anon blocked, sign out.
 
-**Status (2026-12-18)**: v3 live (fresh start, accounts, black/blue design).
+**Status (2026-12-18)**: v4 live (fresh start, accounts, new board layout).
 **Supabase dashboard (owner)**: Authentication → URL Configuration should list https://pocket-flame-nine.vercel.app (Site URL) so confirmation/reset links return here.
