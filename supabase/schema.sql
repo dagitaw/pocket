@@ -1,21 +1,22 @@
--- Pocket schema (Supabase project "Pocket", ref caixinoemxmoeudpqsuc). Migrations: init_schema, simplify_remove_accounts, drop_category_color, switch_main_currency_to_usd.
--- Main currency: USD. All money columns without their own currency are in dollars.
--- Single-user app WITHOUT login (owner's choice): RLS is on, but the anon role has full access ("app access" policy on every table).
-create table categories (id uuid primary key default gen_random_uuid(), name text not null,
-  kind text not null default 'expense' check (kind in ('expense','income')), icon text not null default '•',
-  budget numeric, created_at timestamptz not null default now());           -- budget = monthly limit in dollars
-create table bills (id uuid primary key default gen_random_uuid(), name text not null, amount numeric not null,
-  currency text not null default 'USD', category_id uuid references categories(id) on delete set null,
-  day_of_month int not null default 1 check (day_of_month between 1 and 31), auto_add boolean not null default false,
-  active boolean not null default true, created_at timestamptz not null default now());
-create table transactions (id uuid primary key default gen_random_uuid(), date date not null default current_date,
-  kind text not null check (kind in ('income','expense')), amount numeric not null check (amount >= 0),
-  currency text not null default 'USD', rate numeric not null default 1,   -- dollars per 1 unit, frozen at entry
-  category_id uuid references categories(id) on delete set null, bill_id uuid references bills(id) on delete set null,
-  note text not null default '', created_at timestamptz not null default now());
-create table goals (id uuid primary key default gen_random_uuid(), name text not null, target numeric not null,
-  saved numeric not null default 0, deadline date, created_at timestamptz not null default now());          -- dollars
-create table debts (id uuid primary key default gen_random_uuid(), person text not null,
-  direction text not null check (direction in ('owed_to_me','i_owe')), amount numeric not null, paid numeric not null default 0,
-  due date, note text not null default '', created_at timestamptz not null default now());                  -- dollars
-create table settings (key text primary key, value jsonb not null);  -- savings_pct, rate_overrides {ETB:0.00513} (dollars per unit), currencies [..]
+-- Pocket schema (Supabase project "Pocket", ref caixinoemxmoeudpqsuc). Migration: fresh_pocket_with_accounts (2026-12-18).
+-- Every row belongs to one account (Supabase Auth). RLS policy "own rows": authenticated users read/write only user_id = auth.uid();
+-- the anon role has no access. Old pre-2026-12-18 data lives in the private `backup` schema (old_*_20261218 and *_20261207).
+-- The project also hosts the owner's Sign School app (table sign_school_progress) - don't touch it.
+create table profiles (user_id uuid primary key default auth.uid() references auth.users on delete cascade,
+  main_currency text not null default 'USD' check (main_currency in ('USD','ETB')),
+  birr_rate numeric not null default 155 check (birr_rate > 0),          -- ETB per 1 USD
+  budget numeric,                                                         -- monthly spending budget, main currency
+  created_at timestamptz not null default now());
+create table categories (id uuid primary key default gen_random_uuid(), user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  name text not null, icon text not null default '•', created_at timestamptz not null default now());
+create table recurring (id uuid primary key default gen_random_uuid(), user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  kind text not null check (kind in ('bill','income')), name text not null, amount numeric not null check (amount >= 0),
+  currency text not null default 'USD' check (currency in ('USD','ETB')), day int not null default 1 check (day between 1 and 31),
+  start_month text not null,                                              -- 'YYYY-MM': shows from this month on
+  created_at timestamptz not null default now());
+create table recurring_done (recurring_id uuid not null references recurring on delete cascade, month text not null,   -- ticked for that month
+  user_id uuid not null default auth.uid() references auth.users on delete cascade, primary key (recurring_id, month));
+create table entries (id uuid primary key default gen_random_uuid(), user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  kind text not null check (kind in ('spend','income')), amount numeric not null check (amount >= 0),
+  currency text not null default 'USD' check (currency in ('USD','ETB')), category_id uuid references categories on delete set null,
+  date date not null default current_date, note text not null default '', created_at timestamptz not null default now());

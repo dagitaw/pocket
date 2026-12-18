@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Pocket</title>
-  <meta name="theme-color" content="#f2f4ef">
+  <meta name="theme-color" content="#06080c">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon.svg">
@@ -12,7 +12,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap">
   <link rel="stylesheet" href="styles.css">
-  <script>try{const t=localStorage.getItem('pocket.theme');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 </head>
 <body>
   <header class="top">
@@ -21,19 +20,12 @@
       <button class="icon" data-act="month" data-d="-1" aria-label="Previous month">‹</button>
       <button class="month-name" data-act="month" data-d="0" id="month-label" title="Back to this month"></button>
       <button class="icon" data-act="month" data-d="1" aria-label="Next month">›</button>
+      <a href="#settings" class="icon gear" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></a>
     </div>
   </header>
 
   <main id="view"><p class="quiet center">Loading…</p></main>
-
-  <nav class="tabs" id="tabs">
-    <a href="#home" data-view="home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Home</a>
-    <a href="#history" data-view="history"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg>History</a>
-    <a href="#bills" data-view="bills"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 9l2 2 4-4"/></svg>Bills</a>
-    <a href="#goals" data-view="goals"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></svg>Goals</a>
-    <a href="#settings" data-view="settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Settings</a>
-    <button class="fab" data-act="add" aria-label="Add money in or out">+</button>
-  </nav>
+  <button class="fab" data-act="add-spend" aria-label="Add spending">+</button>
 
   <dialog id="modal"><form method="dialog" id="modal-form"></form></dialog>
   <div id="toast" role="status"></div>
